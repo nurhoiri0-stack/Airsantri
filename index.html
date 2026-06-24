@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Water Ponpes - Realtime Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="max-w-xl w-full bg-slate-800 border border-slate-700 rounded-3xl shadow-2xl p-8 text-center">
+        
+        <div class="flex items-center justify-center space-x-2 mb-1">
+            <span class="h-3 w-3 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span class="text-xs font-bold tracking-widest text-emerald-400 uppercase">Live WebSockets</span>
+        </div>
+        <h1 class="text-3xl font-black tracking-tight text-white">SMART WATER PONPES</h1>
+        <p class="text-xs text-slate-400 mt-1 mb-8">Sistem Pemantauan Tandon Air Otomatis</p>
+
+        <div class="relative w-52 h-52 mx-auto rounded-full bg-slate-900/60 border-8 border-blue-500 flex flex-col items-center justify-center shadow-inner mb-8">
+            <span id="txtLevel" class="text-6xl font-black text-blue-400 tracking-tighter">--%</span>
+            <span class="text-xs font-bold text-slate-500 tracking-wider mt-1">KAPASITAS</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 mb-8 text-left">
+            <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-700/60">
+                <span class="text-xs text-slate-400 font-semibold">STATUS POMPA</span>
+                <p id="txtPompa" class="text-lg font-black text-slate-200 mt-1">Membaca...</p>
+            </div>
+            
+            <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-700/60 flex flex-col justify-between">
+                <span class="text-xs text-slate-400 font-semibold">MODE KONTROL</span>
+                <div class="flex items-center justify-between mt-1">
+                    <span id="txtMode" class="text-lg font-black text-amber-400">AUTO</span>
+                    <button id="btnMode" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-black rounded-xl transition active:scale-95 shadow-lg">GANTI</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-blue-950/40 border border-blue-800/50 p-6 rounded-2xl flex items-center justify-between">
+            <div class="text-left">
+                <p class="font-bold text-sm text-blue-200">Saklar Pompa (Manual)</p>
+                <p id="lblKeteranganSaklar" class="text-xs text-blue-400/80 mt-0.5">Sistem terkunci dalam Mode Auto</p>
+            </div>
+            <button id="btnPompaManual" disabled class="px-7 py-3.5 bg-slate-700 text-slate-300 font-black text-sm rounded-xl transition-all disabled:opacity-40 disabled:cursor-not-allowed">OFF</button>
+        </div>
+
+    </div>
+
+    <p class="text-slate-600 text-xs mt-6">Arsitektur Tugas Akhir &copy; 2026</p>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+        import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+        // KREDENSIAL ASLI MILIK ANDA
+        const firebaseConfig = {
+            apiKey: "AIzaSyBcp1vkhuOjqQM8Fxb48Z-wCQ1LkjXK93w",
+            databaseURL: "https://smartwaterponpes-default-rtdb.asia-southeast1.firebasedatabase.app"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const tandonRef = ref(db, 'tandon');
+
+        let modeAutoSaatIni = true;
+        let pompaNyalaSaatIni = false;
+
+        // LISTENER KEAJAIBAN: Terpanggil instan tanpa reload setiap data di Cloud berubah
+        onValue(tandonRef, (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                // 1. Persentase
+                document.getElementById("txtLevel").innerText = data.level_air + "%";
+
+                // 2. Status Pompa
+                const txtPompa = document.getElementById("txtPompa");
+                txtPompa.innerText = data.status_pompa;
+                txtPompa.className = data.saklar_pompa ? "text-lg font-black text-emerald-400 mt-1" : "text-lg font-black text-rose-400 mt-1";
+
+                // 3. Mode
+                modeAutoSaatIni = data.mode_auto;
+                document.getElementById("txtMode").innerText = modeAutoSaatIni ? "OTOMATIS" : "MANUAL";
+                document.getElementById("txtMode").className = modeAutoSaatIni ? "text-lg font-black text-sky-400" : "text-lg font-black text-amber-400";
+
+                // 4. Tombol Saklar Manual
+                pompaNyalaSaatIni = data.saklar_pompa;
+                const btnPompa = document.getElementById("btnPompaManual");
+                btnPompa.innerText = pompaNyalaSaatIni ? "NYALA (ON)" : "MATI (OFF)";
+                btnPompa.className = pompaNyalaSaatIni ? 
+                    "px-7 py-3.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-black text-sm rounded-xl shadow-lg shadow-emerald-500/30 transition active:scale-95" : 
+                    "px-7 py-3.5 bg-rose-500 hover:bg-rose-600 text-white font-black text-sm rounded-xl shadow-lg shadow-rose-500/30 transition active:scale-95";
+
+                // Penguncian Saklar
+                btnPompa.disabled = modeAutoSaatIni;
+                document.getElementById("lblKeteranganSaklar").innerText = modeAutoSaatIni ? "Sistem terkunci dalam Mode Otomatis" : "Ketuk tombol di kanan untuk menyalakan";
+            }
+        });
+
+        // Perintah Klik Tombol Ganti Mode
+        document.getElementById("btnMode").addEventListener("click", () => {
+            set(ref(db, 'tandon/mode_auto'), !modeAutoSaatIni);
+        });
+
+        // Perintah Klik Tombol Saklar Manual
+        document.getElementById("btnPompaManual").addEventListener("click", () => {
+            if (!modeAutoSaatIni) {
+                set(ref(db, 'tandon/saklar_pompa'), !pompaNyalaSaatIni);
+            }
+        });
+    </script>
+</body>
+</html>
